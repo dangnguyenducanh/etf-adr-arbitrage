@@ -1,0 +1,3 @@
+run,n,pnl_mean,ci95_lo,ci95_hi,pnl_median,pnl_std,sharpe,p_loss,max_inv_pct,limit_rejects,blow_outs
+idle_dev,10,0.0,0.0,0.0,0.0,0.0,,0.0,0.0,0,0
+random_taker_dev,50,-4443.959699248524,-4651.435101561018,-4237.5332304956055,-4385.752508117735,755.8472537469931,-5.879441484001294,1.0,100.0,0,0

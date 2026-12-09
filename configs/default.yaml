@@ -1,0 +1,50 @@
+# Default session config. FROZEN at the end of build step 1 (Decision D4): the market part was
+# fixed before any strategy code existed. A later change must be logged in PROGRESS.md and every
+# run redone.
+
+# public: what an ETC participant learns from the handout. The bot may read only this part (D13).
+public:
+  ticks: 2000               # session length T (lock-step ticks)
+  max_msgs_per_tick: 50     # bot messages (add/cancel/convert) above this in one tick get RATE_LIMIT
+  book_depth: 15            # levels per side in a `book` message (handout)
+  blowout_pnl: -30000       # handout: below this PnL the bot is flattened at fair value and closed
+  symbols:                  # this order is also the marketplace order inside a tick
+    BOND: {limit: 100}
+    CS:   {limit: 10}
+    ADR:  {limit: 10}
+    AAA:  {limit: 100}
+    BBB:  {limit: 100}
+    CCC:  {limit: 100}
+    ETF:  {limit: 100}
+  conversions:
+    # Converting `size` shares of the symbol needs size to be a multiple of `unit`.
+    # One unit converts to/from `basket`. The fee is per conversion, whatever the size.
+    ADR: {fee: 10, unit: 1, basket: {CS: 1}}
+    ETF: {fee: 100, unit: 10, basket: {BOND: 3, AAA: 2, BBB: 3, CCC: 2}}
+
+# market: the hidden simulator (SPEC 3.5). Never sent to the bot.
+market:
+  maker_order_life: 30      # marketplace maker orders are cancelled after this many ticks
+  fair:                     # root random walks F_{t+1} = F_t + sigma * eps (A-S eq. 1, discrete)
+    BOND: {f0: 1000, sigma: 0.0}
+    CS:   {f0: 2000, sigma: 0.5}
+    AAA:  {f0: 4000, sigma: 0.8}
+    BBB:  {f0: 3000, sigma: 0.6}
+    CCC:  {f0: 2500, sigma: 0.5}
+  # ADR and ETF fair values are derived from public.conversions: F = sum(w * F_leg) / unit.
+  dislocation:              # perceived price P = F + d, d AR(1) with stationary std `sd`
+    ADR: {phi: 0.02, sd: 3.0}
+    ETF: {phi: 0.02, sd: 4.0}
+  agents:
+    # lam for ADR and ETF raised from 0.25/0.3 to 0.4 in build step 1 (SPEC 3.5 allows it) so that books
+    # are two-sided on >= 95% of ticks; chosen with the idle bot on dev seeds 0-9, see PROGRESS.
+    # lam: Poisson maker orders/tick; h: maker half-spread range [lo, hi]; size: maker size 1..size
+    # mu: taker prob/tick; take: taker and informed size 1..take; iota: informed prob/tick;
+    # theta: informed trade only when the touch is more than theta through true fair value
+    BOND: {lam: 1.0,  h: [1, 5],  size: 20, mu: 0.15, take: 10, iota: 0.05, theta: 1}
+    CS:   {lam: 1.0,  h: [1, 4],  size: 10, mu: 0.20, take: 5,  iota: 0.10, theta: 1}
+    ADR:  {lam: 0.4, h: [2, 8],  size: 5,  mu: 0.05, take: 3,  iota: 0.03, theta: 2}
+    AAA:  {lam: 0.8,  h: [1, 5],  size: 10, mu: 0.15, take: 5,  iota: 0.10, theta: 1}
+    BBB:  {lam: 0.8,  h: [1, 5],  size: 10, mu: 0.15, take: 5,  iota: 0.10, theta: 1}
+    CCC:  {lam: 0.8,  h: [1, 5],  size: 10, mu: 0.15, take: 5,  iota: 0.10, theta: 1}
+    ETF:  {lam: 0.4,  h: [2, 10], size: 10, mu: 0.05, take: 10, iota: 0.03, theta: 2}

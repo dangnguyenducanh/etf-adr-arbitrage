@@ -1,0 +1,11 @@
+# Named configs: which bot, its parameters, and optional overrides of the simulator or session.
+# Step 1 has the sanity bots only. Strategy configs are added in later build steps.
+#   bot:     bot name in bot/baselines.py (later: the strategy list)
+#   params:  keyword arguments for the bot
+#   public:  overrides merged into default.yaml `public` (for example ticks)
+#   market:  overrides merged into default.yaml `market` (robustness runs)
+idle:
+  bot: idle
+random_taker:
+  bot: random_taker
+  params: {p: 0.2, size: 1}

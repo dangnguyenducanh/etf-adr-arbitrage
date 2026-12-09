@@ -161,6 +161,8 @@ Exchange to client:
 {"type":"out","order_id":N}
 {"type":"tick","t":N}                         # extension: end of tick t's market data
 ```
+On the last tick (or after a blow-out) `close` is sent before `tick(t)`, so `tick` always ends a chunk and
+the bot knows right after it whether another `ready` is due (Decision D17).
 `hello` also carries `ticks` (session length T), which the skew formula needs. **No message ever
 carries a fair value or the seed.** A test checks this.
 
@@ -218,15 +220,16 @@ reruns everything and is logged):
 |---|---|---|---|---|---|---|---|---|---|
 | BOND | 1000 | 0 | 1.0 | 1-5 | 1-20 | 0.15 | 1-10 | 0.05 | 1 |
 | CS | 2000 | 0.5 | 1.0 | 1-4 | 1-10 | 0.20 | 1-5 | 0.10 | 1 |
-| ADR | =CS | - | 0.25 | 2-8 | 1-5 | 0.05 | 1-3 | 0.03 | 2 |
+| ADR | =CS | - | 0.4 | 2-8 | 1-5 | 0.05 | 1-3 | 0.03 | 2 |
 | AAA | 4000 | 0.8 | 0.8 | 1-5 | 1-10 | 0.15 | 1-5 | 0.10 | 1 |
 | BBB | 3000 | 0.6 | 0.8 | 1-5 | 1-10 | 0.15 | 1-5 | 0.10 | 1 |
 | CCC | 2500 | 0.5 | 0.8 | 1-5 | 1-10 | 0.15 | 1-5 | 0.10 | 1 |
-| ETF | 2500 | (0.261) | 0.3 | 2-10 | 1-10 | 0.05 | 1-10 | 0.03 | 2 |
+| ETF | 2500 | (0.261) | 0.4 | 2-10 | 1-10 | 0.05 | 1-10 | 0.03 | 2 |
 
 Dislocation: ADR `φ=0.02, sd_d=3.0`; ETF `φ=0.02, sd_d=4.0`.
 Build step 1 may retune these only to pass the sanity checks in section 5 (books never empty for more
-than 5% of ticks; random taker loses). It records the final values in PROGRESS.
+than 5% of ticks; random taker loses). It records the final values in PROGRESS. (Done: λ for ADR and ETF
+raised to 0.4, see PROGRESS D16.)
 
 ### 3.6 Bot (`bot/`)
 
