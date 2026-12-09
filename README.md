@@ -294,7 +294,7 @@ Each item has its numbers and file.
 ## Reproduce
 
     pip install -r requirements.txt         # Python 3.11
-    python -m pytest -q tests               # 143 tests, about 15 s
+    python -m pytest -q tests               # 143 tests, about 20 s
 
     # one session by hand: exchange in one terminal, bot in another
     python -m exchange.server --seed 1 --port 25000 --pace-ms 20
