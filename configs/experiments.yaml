@@ -51,3 +51,58 @@ bond_nopenny_wide:
   params: {bond: {k: 30, soft: 1000, penny: false}}
   risk: {max_age: null}
   market: {agents: {BOND: {h: [3, 8]}}}
+
+# Step 3 (BOND retuned together with the ETF, PROGRESS D28): k 50, soft 70 in bond_adr and full.
+#   bond_final = BOND alone with those parameters, so the increments bond_final -> bond_adr -> full are like for like.
+#   (bond_only above keeps its M2 parameters 30 / 50 so the step-2 tables still reproduce.)
+bond_final:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 50, soft: 70}}
+  risk: {max_age: null}
+# Step 3: ADR pairing and ETF arbitrage on top of BOND (parameters tuned on dev seeds, PROGRESS "Step 3").
+#   bond_adr = BOND + ADR     full = BOND + ADR + ETF
+# adr: Q = shares one conversion recycles (fee/Q per share), m = margin per share,
+#      make = passive quotes around the CS-implied fair value with A-S skew gamma; a quote fill is hedged in CS
+#      once |net exposure| > hedge_above (so up to hedge_above shares are carried and the skew pulls them back)
+# etf: Q = ETF shares one conversion recycles (fee/Q per share), m = margin per ETF share
+# risk.legging_tol: exposure the stray-leg backstop tolerates (must be >= adr.hedge_above)
+bond_adr:
+  bot: strategies
+  strategies: [bond, adr]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+# Step 3 tuning probes (dev seeds only): ADR without passive quotes, and the same quotes with no skew.
+bond_adr_pair_only:
+  bot: strategies
+  strategies: [bond, adr]
+  params: {bond: {k: 30, soft: 50}, adr: {Q: 10, m: 0}}
+  risk: {max_age: null}
+bond_adr_noskew:
+  bot: strategies
+  strategies: [bond, adr]
+  params: {bond: {k: 30, soft: 50}, adr: {Q: 10, m: 0, make: true, gamma: 0.0, hedge_above: 3, k: 5}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+bond_adr_hedge0:
+  bot: strategies
+  strategies: [bond, adr]
+  params: {bond: {k: 30, soft: 50}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 0, k: 5}}
+  risk: {max_age: null}
+# The ADR-stage choice (BOND still at 30 / 50): the reference the three probes above are paired against.
+bond_adr_s30:
+  bot: strategies
+  strategies: [bond, adr]
+  params: {bond: {k: 30, soft: 50}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+# Robustness probe (dev only here; step 4 reruns it on test seeds): the same bot with one tick of book latency.
+# Orders go out at prices read from a book that has since moved, so legs can miss and the legging backstop works.
+full_delay1:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}, delay: 1}

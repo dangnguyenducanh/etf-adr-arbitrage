@@ -1,0 +1,4 @@
+run,strategy,pnl_mean,ci95_lo,ci95_hi,share_of_total,sharpe,fill_rate,converts_per_session,maxabs_BOND_max,maxabs_BOND_median,maxabs_ADR_max,maxabs_ADR_median,maxabs_CS_max,maxabs_CS_median,maxabs_ETF_max,maxabs_ETF_median,maxabs_AAA_max,maxabs_AAA_median,maxabs_BBB_max,maxabs_BBB_median,maxabs_CCC_max,maxabs_CCC_median
+full_test,bond,1451.8,1420.539,1482.89,0.6726500725147688,9.147904433745683,0.5500600434075277,0.0,80.0,77.0,,,,,,,,,,,,
+full_test,adr,238.48876457190184,225.9472626358598,251.1885250891349,0.11049695879821421,3.7327044609772098,0.11943865879058968,1.68,,,10.0,10.0,10.0,10.0,,,,,,,,
+full_test,etf,468.04000000000013,431.3669999999998,506.7299999999993,0.21685296868701784,2.397377038341852,1.0,0.56,,,,,,,100.0,100.0,20.0,20.0,30.0,30.0,20.0,20.0

@@ -70,7 +70,7 @@ def main():
                        n_cancels=r.n_cancels.mean(), limit_rejects=int(r.n_reject_limit.sum()),
                        other_rejects=int(r.n_reject_other.sum()))
             rows.append(row)
-            print({k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()}, flush=True)
+            print({k: (round(float(v), 4) if isinstance(v, (float, np.floating)) else v) for k, v in row.items()}, flush=True)
     pd.DataFrame(rows).to_csv(os.path.join(ROOT, a.out), index=False)
 
 

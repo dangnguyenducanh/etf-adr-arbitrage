@@ -48,6 +48,11 @@ class Session:
         self.pnl_min = 0.0
         self.maxabs = dict.fromkeys(self.symbols, 0)
         self.one_sided = dict.fromkeys(self.symbols, 0)   # ticks that ended with no bid or no ask
+        # net exposure to each non-constant fair-value driver, e_leg = q_leg + sum (w/unit) q_conv (SPEC 3.7)
+        self.exp_legs = {leg: [(c, w / v["unit"]) for c, v in pub["conversions"].items() for l, w in v["basket"].items() if l == leg]
+                         for leg in dict.fromkeys(l for v in pub["conversions"].values() for l in v["basket"])
+                         if cfg["market"]["fair"].get(leg, {}).get("sigma", 1) > 0}
+        self.maxexp = dict.fromkeys(self.exp_legs, 0.0)
 
     def _emit(self, msgs):
         data = b"".join(P.encode(m) for m in msgs)
@@ -102,6 +107,10 @@ class Session:
                 self.maxabs[s] = q
             book = eng.books[s]
             self.one_sided[s] += not (book.prices["BUY"] and book.prices["SELL"])
+        for leg, parts in self.exp_legs.items():
+            e = abs(eng.bot.pos[leg] + sum(w * eng.bot.pos[c] for c, w in parts))
+            if e > self.maxexp[leg]:
+                self.maxexp[leg] = e
         if t % LOG_EVERY == 0 or t == self.T - 1:
             row = {"t": t, "pnl_mtm": pnl}
             row.update({f"q_{s}": eng.bot.pos[s] for s in self.symbols})
@@ -132,6 +141,7 @@ class Session:
                    blown_out=self.blown_out, cash=a.cash)
         row.update({f"q_final_{s}": a.pos[s] for s in self.symbols})
         row.update({f"maxabs_{s}": self.maxabs[s] for s in self.symbols})
+        row.update({f"maxexp_{leg}": v for leg, v in self.maxexp.items()})
         row["max_inv_pct"] = 100.0 * max(self.maxabs[s] / lim[s] for s in self.symbols)
         row.update(eng.stats)
         row["fill_rate"] = eng.stats["shares_filled"] / eng.stats["shares_sent"] if eng.stats["shares_sent"] else float("nan")

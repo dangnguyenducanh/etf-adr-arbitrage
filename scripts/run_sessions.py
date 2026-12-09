@@ -32,6 +32,7 @@ import yaml
 
 from bot.client import play
 from bot.main import make
+from exchange.protocol import BUY, convert_delta
 from exchange.server import Session, load_config, start
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -66,6 +67,34 @@ async def run_async(cfg, seed, strategy, pace_ms=0):
     return session, state
 
 
+STRATS = ("bond", "adr", "etf")      # strategies that get their own column; anything else is "other"
+
+
+def attribution(fills, conversions, fair):
+    """Per-strategy sub-ledgers (SPEC 3.7): PnL_k = cash_k + sum_s q_{k,s,T} * F_{s,T}.
+
+    `fills` are the runner's rows (kind fill or convert, tagged with the strategy that sent the order).
+    A fill moves one symbol's position and cash; a convert moves every leg of the basket (credited to
+    the strategy that asked for it, which is how the ETF strategy ends up holding the BOND leg until
+    the BOND market maker sells it) and pays the fee. Summed over strategies this is exactly the
+    exchange's PnL, so the runner asserts it.
+    """
+    cash, pos = {}, {}
+    for f in fills:
+        k = f["strategy"] if f["strategy"] in STRATS else "other"
+        p = pos.setdefault(k, {})
+        cash.setdefault(k, 0)
+        if f["kind"] == "fill":
+            sign = 1 if f["dir"] == BUY else -1
+            p[f["symbol"]] = p.get(f["symbol"], 0) + sign * f["size"]
+            cash[k] -= sign * f["price"] * f["size"]
+        else:
+            for s, dq in convert_delta(conversions[f["symbol"]], f["symbol"], f["dir"], f["size"]).items():
+                p[s] = p.get(s, 0) + dq
+            cash[k] -= f["fee"]
+    return {k: cash[k] + sum(q * fair[s] for s, q in pos[k].items()) for k in cash}
+
+
 def run_one(args):
     """One session. Returns (summary row, tick rows, fill rows); picklable for Pool."""
     name, exp, seed, ticks = args
@@ -85,7 +114,17 @@ def run_one(args):
     fills = []
     for f in eng.fill_log:
         strat, purpose = state.tags.get(f["order_id"], ("", ""))
-        fills.append(dict(seed=seed, strategy=strat, purpose=purpose, **f))
+        fills.append(dict(seed=seed, strategy=strat, purpose=purpose, **state.notes.get(f["order_id"], {}), **f))
+    # strategy attribution; undefined after a blow-out (the exchange flattened the book at fair value)
+    pnl_k = {} if session.blown_out else attribution(fills, eng.conversions, session.mkt.fair)
+    for k in (*STRATS, "other"):
+        row[f"pnl_{k}"] = pnl_k.get(k, 0.0) if not session.blown_out else float("nan")
+        got = sum(f["size"] for f in fills if f["kind"] == "fill" and (f["strategy"] if f["strategy"] in STRATS else "other") == k)
+        sent = sum(v for n, v in state.sent.items() if (n if n in STRATS else "other") == k)
+        row[f"shares_sent_{k}"], row[f"shares_filled_{k}"] = sent, got
+        row[f"fill_rate_{k}"] = got / sent if sent else float("nan")
+    if not session.blown_out:
+        assert abs(sum(pnl_k.values()) - row["pnl_final"]) < 1e-6, (name, seed, pnl_k, row["pnl_final"])
     return row, ticks_rows, fills
 
 

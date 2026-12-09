@@ -12,6 +12,7 @@ Three ideas:
 `decide(state, ...)` returns the messages for this tick. It reads the book without our own orders
 (`state.book_ex_self`), so a resting order of ours is never mistaken for the market.
 """
+from bot import legs
 from exchange.protocol import BUY, SELL
 
 FAIR = 1000
@@ -51,19 +52,7 @@ def targets(state, soft, penny=True):
 
 
 def requote(state, side, price, k):
-    """Make our resting `side` orders match (price, k): keep the ones already at `price` (they hold
-    time priority), cancel the rest, add what is missing."""
-    out, kept = [], 0
-    for oid, o in state.live(NAME, "BOND", side):
-        if price is not None and o["price"] == price:
-            kept += o["remaining"]
-        else:
-            out.append(state.cancel(oid))
-    if price is not None:
-        n = min(k - kept, state.room("BOND", side))
-        if n > 0:
-            out.append(state.add("BOND", side, price, n, NAME, "make"))
-    return out
+    return legs.requote(state, NAME, "BOND", side, price, k)
 
 
 def decide(state, k=30, soft=50, penny=True):

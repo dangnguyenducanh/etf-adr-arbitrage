@@ -38,6 +38,8 @@ class BotState:
         self.closed = False
         self.rejects = []                   # (order_id, error), for tests and logs
         self.pending_convert = {}           # order_id -> (symbol, dir, size) until acked
+        self.sent = {}                      # strategy -> shares in adds the exchange accepted (for per-strategy fill rate)
+        self.notes = {}                     # order_id -> dict(group, pred_best, pred_avg): arb entry log for the edge check
 
     # ---- building messages --------------------------------------------------------------
     def _new(self, strategy, purpose):
@@ -45,12 +47,23 @@ class BotState:
         self.tags[oid] = (strategy, purpose)
         return oid
 
-    def add(self, symbol, side, price, size, strategy, purpose):
+    def add(self, symbol, side, price, size, strategy, purpose, note=None):
         oid = self._new(strategy, purpose)
+        self.sent[strategy] = self.sent.get(strategy, 0) + size
+        if note:
+            self.notes[oid] = note
         # Counted against limit room at once, before the ack: unacked orders may still rest.
-        self.open[oid] = dict(symbol=symbol, dir=side, price=price, remaining=size,
+        self.open[oid] = dict(symbol=symbol, dir=side, price=price, remaining=size, size=size,
                               strategy=strategy, purpose=purpose, t_sent=self.t, acked=False, cancelling=False)
         return {"type": "add", "order_id": oid, "symbol": symbol, "dir": side, "price": price, "size": size}
+
+    def unsend(self, oid):
+        """Forget an order the exchange never accepted (rejected, or dropped by the message cap), so
+        it neither eats limit room nor counts as shares sent."""
+        o = self.open.pop(oid, None)
+        if o:
+            self.sent[o["strategy"]] -= o["size"]
+        self.pending_convert.pop(oid, None)
 
     def cancel(self, oid):
         # The exchange handles messages in order, so a cancel sent now frees limit room for the
@@ -124,7 +137,7 @@ class BotState:
                     self.pos[s] += dq
                 self.cash -= self.conv[sym]["fee"]
         elif typ == "reject":
-            self.open.pop(m["order_id"], None)
+            self.unsend(m["order_id"])
             self.pending_convert.pop(m["order_id"], None)
             self.rejects.append((m["order_id"], m["error"]))
         elif typ == "fill":

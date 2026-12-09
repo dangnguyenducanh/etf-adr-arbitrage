@@ -299,6 +299,8 @@ side is empty (no trade yet means skip). Q = conversion batch size; m = extra ma
   liquid leg to flatten (`purpose=flatten`). The README reports residual exposure.
 - Never send an order that would cross the bot's own resting order. Stay under 50 messages per tick.
 
+*Step 3 final parameters and the changes from the defaults above are in PROGRESS D25-D33 (ADR quotes on with carry 3 and gamma 3e-4; ETF Q 100, m 0; BOND k 50, soft 70; walking several book levels; `risk.Legging`; `delay`).*
+
 **Baselines (`bot/baselines.py`)**
 - `idle`: connects and sends only `ready`. PnL must be exactly 0.
 - `random_taker`: each tick, for each symbol, with probability 0.2 it buys or sells size 1 at the touch

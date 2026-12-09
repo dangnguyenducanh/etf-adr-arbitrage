@@ -5,6 +5,7 @@ reject is a wasted message plus a decision the strategy thought it had made. The
 exchange's own rule first (SPEC 3.2) so the target is 0 `LIMIT:POSITION` rejects. A property test
 (tests/test_risk.py) drives the real engine and checks that `can_add` / `can_convert` agree with it.
 """
+from bot.legs import worst_price
 from exchange.protocol import BUY, SELL, convert_delta
 
 
@@ -58,8 +59,7 @@ def cap_messages(state, msgs, limit):
     keep = set(order)
     for i, m in enumerate(msgs):
         if i not in keep:
-            state.open.pop(m["order_id"], None)
-            state.pending_convert.pop(m["order_id"], None)
+            state.unsend(m["order_id"])
     return [m for i, m in enumerate(msgs) if i in keep]
 
 
@@ -88,3 +88,46 @@ class EwmaVar:
         if mid is not None:
             self.last = mid
         return self.var
+
+
+def exposures(state):
+    """Net exposure of the book to each non-constant fair-value driver, in shares of that leg:
+    e_leg = q_leg + sum over conversions of (weight / unit) * q_converted_symbol. A hedged ADR/CS pair
+    has e_CS = 0; a hedged ETF/basket position has e_AAA = e_BBB = e_CCC = 0. BOND is left out: its
+    fair value is the constant 1000 (handout), so holding it carries no price risk."""
+    out = {}
+    for sym, conv in state.conv.items():
+        for leg, w in conv["basket"].items():
+            if leg != "BOND":
+                out[leg] = out.get(leg, state.pos[leg]) + w * state.pos[sym] / conv["unit"]
+    return out
+
+
+class Legging:
+    """Backstop for a hedge leg that did not fill (SPEC 3.6 "Legging"). If |exposure| to a driver has
+    stayed above `tol` for `after` consecutive decisions, cross the spread in the liquid leg to
+    flatten it (purpose `flatten`). Strategies normally hedge in the same tick, so this should never
+    fire in a default session; a test breaks a hedge on purpose to see it work. `skip` lists symbols a
+    strategy already sent an order in this tick, so we never hedge twice."""
+
+    def __init__(self, after=2, tol=None):
+        self.after, self.tol, self.age = after, tol or {}, {}
+
+    def decide(self, state, skip=()):
+        out = []
+        for leg, e in exposures(state).items():
+            if abs(e) <= self.tol.get(leg, 0) + 1e-9:
+                self.age.pop(leg, None)
+                continue
+            self.age[leg] = self.age.get(leg, 0) + 1
+            if self.age[leg] < self.after or leg in skip:
+                continue
+            side = SELL if e > 0 else BUY
+            bids, asks = state.book_ex_self(leg)
+            levels = bids if side == SELL else asks
+            n = min(int(abs(e) + 0.5), state.room(leg, side), sum(s for _, s in levels))
+            if n > 0:
+                owner = next(s.lower() for s, c in state.conv.items() if leg in c["basket"])
+                out.append(state.add(leg, side, worst_price(levels, n), n, owner, "flatten"))
+        return out
+
