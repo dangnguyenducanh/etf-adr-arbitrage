@@ -1,0 +1,6 @@
+run,n,n_fills,min_edge,mean_edge_per_share,mean_edge_make,mean_edge_take,max_identity_diff,limit_rejects,other_rejects,self_trades,blow_outs
+naive_bond_dev,50,10141,1,1.0,1.0,,0.0,0,0,0,0
+naive_bond_k30_dev,50,12329,1,1.0,1.0,,0.0,0,0,0,0
+bond_nopenny_dev,50,25575,1,1.0,1.0,,0.0,0,0,0,0
+bond_nosoft_dev,50,24911,1,1.0043878894251865,1.0043878894251865,,0.0,0,0,0,0
+bond_only_dev,50,20117,0,0.9530440737939989,0.9530440737939989,,0.0,0,0,0,0

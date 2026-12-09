@@ -18,3 +18,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ipynb_checkpoints/
+
+# scratch runs
+results/sessions/*_smoke.csv

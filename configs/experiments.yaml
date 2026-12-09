@@ -9,3 +9,45 @@ idle:
 random_taker:
   bot: random_taker
   params: {p: 0.2, size: 1}
+# Step 2: BOND alone (tuned on dev seeds, results/tuning_bond_m2.csv, PROGRESS D21-D22).
+#   bond_only    = bot/bond.py: take, penny, soft limit 50, size 30 per side
+#   bond_nosoft  = same without the soft limit (isolates what the soft limit costs)
+#   bond_nopenny = bond_nosoft with fixed 999/1001 quotes (isolates what pennying alone adds)
+#   naive_bond   = the handout's Step 1: fixed 999/1001, size 10, no pennying (baseline as specified)
+#   naive_bond_k30 = naive with the same size 30 as bond_only (isolates pennying and the soft limit)
+# `risk`: max_age = ticks before a resting `make` order is refreshed (null = never; D21).
+bond_only:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 30, soft: 50}}
+  risk: {max_age: null}
+bond_nosoft:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 30, soft: 1000}}
+  risk: {max_age: null}
+bond_nopenny:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 30, soft: 1000, penny: false}}
+  risk: {max_age: null}
+naive_bond:
+  bot: naive_bond
+  params: {k: 10}
+naive_bond_k30:
+  bot: naive_bond
+  params: {k: 30}
+# Diagnostic (dev seeds only, not a reported table): BOND marketplace quotes sit 3-8 away from fair
+# instead of 1-5, so there is room to penny. Shows when pennying pays; the default market is unchanged.
+bond_nosoft_wide:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 30, soft: 1000}}
+  risk: {max_age: null}
+  market: {agents: {BOND: {h: [3, 8]}}}
+bond_nopenny_wide:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 30, soft: 1000, penny: false}}
+  risk: {max_age: null}
+  market: {agents: {BOND: {h: [3, 8]}}}

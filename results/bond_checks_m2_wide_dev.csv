@@ -1,0 +1,3 @@
+run,n,n_fills,min_edge,mean_edge_per_share,mean_edge_make,mean_edge_take,max_identity_diff,limit_rejects,other_rejects,self_trades,blow_outs
+bond_nopenny_wide_dev,50,26227,1,1.0,1.0,,0.0,0,0,0,0
+bond_nosoft_wide_dev,50,20970,1,2.0952749516259908,2.0952749516259908,,0.0,0,0,0,0

@@ -1,11 +1,14 @@
 """Sanity-check bots (SPEC 3.6). They exist to catch a simulator that gives money away.
 
 idle          connects and sends only `ready`. Its PnL must be exactly 0.
+naive_bond    the handout's Step 1: fixed 999/1001, no pennying, no inventory rule. The yardstick for
+              the pennying and soft-limit logic in bot/bond.py.
 random_taker  crosses the spread at random. No edge, so its PnL must be negative: it pays about the
               half-spread on every share. If it were positive, the simulator would leak value.
 """
 import random
 
+from bot.bond import FAIR, take_edges
 from exchange.protocol import BUY, SELL
 
 
@@ -42,10 +45,34 @@ class RandomTaker:
         return msgs
 
 
+class NaiveBond:
+    name = "naive_bond"
+
+    def __init__(self, seed=None, k=10):
+        self.k = k
+
+    def decide(self, state):
+        # Same free-money rule as the real BOND strategy, so the paired difference isolates pennying
+        # and the soft limit.
+        taken = take_edges(state, self.name)
+        if taken:
+            return taken
+        msgs = []
+        for side, price in ((BUY, FAIR - 1), (SELL, FAIR + 1)):
+            # Quote only when nothing of ours rests on that side; never cancel, never move.
+            # The limit room is the only brake, so inventory can run to the limit.
+            n = min(self.k, state.room("BOND", side))
+            if n > 0 and not state.live(self.name, "BOND", side):
+                msgs.append(state.add("BOND", side, price, n, self.name, "make"))
+        return msgs
+
+
 def make(name, seed, params=None):
     params = params or {}
     if name == "idle":
         return Idle()
+    if name == "naive_bond":
+        return NaiveBond(seed, **params)
     if name == "random_taker":
         return RandomTaker(seed, **params)
     raise KeyError(f"unknown bot {name!r}")

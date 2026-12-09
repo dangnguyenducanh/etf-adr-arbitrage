@@ -30,8 +30,8 @@ from multiprocessing import Pool
 import pandas as pd
 import yaml
 
-from bot import baselines
 from bot.client import play
+from bot.main import make
 from exchange.server import Session, load_config, start
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -70,7 +70,7 @@ def run_one(args):
     """One session. Returns (summary row, tick rows, fill rows); picklable for Pool."""
     name, exp, seed, ticks = args
     cfg = build_cfg(exp, ticks)
-    strategy = baselines.make(exp["bot"], seed, exp.get("params"))
+    strategy = make(exp, seed)
     t0 = time.perf_counter()
     session, state = asyncio.run(run_async(cfg, seed, strategy))
     runtime = time.perf_counter() - t0

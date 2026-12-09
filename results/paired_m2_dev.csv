@@ -1,0 +1,7 @@
+a,b,n,delta_mean,ci95_lo,ci95_hi,delta_median,frac_a_better
+bond_only_dev,naive_bond_dev,50,494.62,460.65950000000004,528.6405,486.0,1.0
+bond_only_dev,naive_bond_k30_dev,50,107.6,72.7995,141.46,104.0,0.84
+bond_nosoft_dev,naive_bond_k30_dev,50,328.2,317.24,339.3205,328.5,1.0
+bond_nopenny_dev,naive_bond_k30_dev,50,335.76,323.8,347.8,339.5,1.0
+bond_nosoft_dev,bond_nopenny_dev,50,-7.56,-11.44,-3.66,-7.0,0.22
+bond_only_dev,bond_nosoft_dev,50,-220.6,-252.5015,-189.93900000000002,-225.0,0.0

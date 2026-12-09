@@ -49,10 +49,14 @@ class BotState:
         oid = self._new(strategy, purpose)
         # Counted against limit room at once, before the ack: unacked orders may still rest.
         self.open[oid] = dict(symbol=symbol, dir=side, price=price, remaining=size,
-                              strategy=strategy, purpose=purpose, t_sent=self.t, acked=False)
+                              strategy=strategy, purpose=purpose, t_sent=self.t, acked=False, cancelling=False)
         return {"type": "add", "order_id": oid, "symbol": symbol, "dir": side, "price": price, "size": size}
 
     def cancel(self, oid):
+        # The exchange handles messages in order, so a cancel sent now frees limit room for the
+        # orders that follow it in this same tick. Mark it so `room` agrees with the exchange.
+        if oid in self.open:
+            self.open[oid]["cancelling"] = True
         return {"type": "cancel", "order_id": oid}
 
     def convert(self, symbol, side, size, strategy, purpose="convert"):
@@ -62,7 +66,8 @@ class BotState:
 
     # ---- limit room (the exchange rule, SPEC 3.2) -----------------------------------------
     def open_size(self, symbol, side):
-        return sum(o["remaining"] for o in self.open.values() if o["symbol"] == symbol and o["dir"] == side)
+        return sum(o["remaining"] for o in self.open.values()
+                   if o["symbol"] == symbol and o["dir"] == side and not o["cancelling"])
 
     def room(self, symbol, side):
         """Largest size of a new order the exchange would accept now."""
@@ -70,6 +75,25 @@ class BotState:
         if side == P.BUY:
             return L - q - self.open_size(symbol, P.BUY)
         return L + q - self.open_size(symbol, P.SELL)
+
+    def live(self, strategy, symbol, side, purpose="make"):
+        """This strategy's orders that are resting and not being cancelled, oldest first."""
+        return [(oid, o) for oid, o in self.open.items()
+                if o["strategy"] == strategy and o["symbol"] == symbol and o["dir"] == side
+                and o["purpose"] == purpose and not o["cancelling"]]
+
+    def book_ex_self(self, symbol):
+        """The book without our own resting size. Without this a strategy that pennies the best bid
+        would see its own order as the best bid and keep pennying itself. Cancelling orders are
+        still in the exchange's book at decision time, so they are subtracted too."""
+        own = {}
+        for o in self.open.values():
+            if o["symbol"] == symbol and o["acked"]:
+                key = (o["dir"], o["price"])
+                own[key] = own.get(key, 0) + o["remaining"]
+        bids, asks = self.books[symbol]
+        return ([[p, n - own.get((P.BUY, p), 0)] for p, n in bids if n - own.get((P.BUY, p), 0) > 0],
+                [[p, n - own.get((P.SELL, p), 0)] for p, n in asks if n - own.get((P.SELL, p), 0) > 0])
 
     def touch(self, symbol):
         bids, asks = self.books[symbol]
