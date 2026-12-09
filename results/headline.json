@@ -1,0 +1,73 @@
+{
+  "run": "full_test",
+  "config": "full",
+  "seeds": "1000-1099",
+  "ticks": 2000,
+  "n_sessions": 100,
+  "pnl_mean": 2158.3287645719,
+  "pnl_ci95": [
+    2110.0967262762424,
+    2208.266626041241
+  ],
+  "pnl_median": 2146.911388001943,
+  "pnl_std": 247.27485755503326,
+  "sharpe_per_session": 8.728460248294935,
+  "p_loss": 0.0,
+  "pnl_min": 1623.0316880662285,
+  "max_inv_pct": 100.0,
+  "max_inv_symbol": "CS",
+  "max_inv_symbols_at_100pct": [
+    "CS",
+    "ADR",
+    "ETF"
+  ],
+  "median_session_max_inv_pct": 100.0,
+  "max_inv_by_symbol": {
+    "BOND": {
+      "max_abs_shares": 80,
+      "median_max_abs_shares": 77.0,
+      "limit": 100,
+      "max_pct_of_limit": 80.0
+    },
+    "CS": {
+      "max_abs_shares": 10,
+      "median_max_abs_shares": 10.0,
+      "limit": 10,
+      "max_pct_of_limit": 100.0
+    },
+    "ADR": {
+      "max_abs_shares": 10,
+      "median_max_abs_shares": 10.0,
+      "limit": 10,
+      "max_pct_of_limit": 100.0
+    },
+    "AAA": {
+      "max_abs_shares": 20,
+      "median_max_abs_shares": 20.0,
+      "limit": 100,
+      "max_pct_of_limit": 20.0
+    },
+    "BBB": {
+      "max_abs_shares": 30,
+      "median_max_abs_shares": 30.0,
+      "limit": 100,
+      "max_pct_of_limit": 30.0
+    },
+    "CCC": {
+      "max_abs_shares": 20,
+      "median_max_abs_shares": 20.0,
+      "limit": 100,
+      "max_pct_of_limit": 20.0
+    },
+    "ETF": {
+      "max_abs_shares": 100,
+      "median_max_abs_shares": 100.0,
+      "limit": 100,
+      "max_pct_of_limit": 100.0
+    }
+  },
+  "limit_rejects": 0,
+  "other_rejects": 0,
+  "self_trades": 0,
+  "blow_outs": 0
+}

@@ -160,3 +160,25 @@ def test_make_quote_never_crosses_the_book():
     out = bot(make=True, m=10).decide(st)            # m = 10: no take is open, only the quote
     bids = [m["price"] for m in msgs_by(out, "ADR") if m["dir"] == BUY]
     assert bids == [1989]                            # clipped to ask - 1 instead of 1997
+
+
+def test_convert_off_never_converts_and_still_takes():
+    e, st = world(books(1980, 2030, 1990, 2020), pos={"ADR": 10, "CS": -10})
+    assert [m["type"] for m in bot(Q=10).decide(st)] == ["convert"]
+    assert bot(Q=10, convert=False).decide(st) == []
+    e, st = world(books(1990, 1995, 1999, 2001))
+    assert msgs_by(bot(convert=False).decide(st), "ADR")          # the arbitrage itself is unchanged
+
+
+def test_composite_sends_cancels_before_adds_so_a_moved_quote_never_trades_with_its_own_old_quote():
+    # Found in step 4 (PROGRESS D36): CS jumps up, the ADR bid target moves above our resting ask. If the new bid
+    # went out before the cancel of the old ask, the bid would cross it and trade with ourselves.
+    from bot.main import Composite
+    b = {"ADR": ([(1990, 5)], [(2060, 5)]), "CS": ([(2030, 5)], [(2032, 5)])}
+    e, st = world(b)
+    own = st.add("ADR", SELL, 2005, 5, "adr", "make")             # an old ask, now far below the new fair value
+    assert not rejects(send(e, st, [own]))
+    out = Composite(["adr"], {"adr": dict(make=True, k=5)}).decide(st)
+    kinds = [m["type"] for m in out]
+    assert "cancel" in kinds and "add" in kinds and kinds.index("add") > max(i for i, k in enumerate(kinds) if k == "cancel")
+    assert not rejects(send(e, st, out)) and e.stats["n_self_trades"] == 0

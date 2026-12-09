@@ -28,8 +28,9 @@ NAME = "adr"
 class Adr:
     name = NAME
 
-    def __init__(self, Q=10, m=0.0, make=False, gamma=0.0, k=5, hedge_above=0, h_extra=1.0):
-        self.Q, self.m = Q, m
+    def __init__(self, Q=10, m=0.0, make=False, gamma=0.0, k=5, hedge_above=0, h_extra=1.0, convert=True):
+        # convert=False is the `full_no_convert` ablation: a hedged pair then sits at the limit and blocks new trades
+        self.Q, self.m, self.do_convert = Q, m, convert
         self.make, self.gamma, self.k, self.hedge_above, self.h_extra = make, gamma, k, hedge_above, h_extra
         self.var = risk.EwmaVar(100.0)     # EWMA of squared CS mid changes (sigma^2 for the skew)
         self.group = 0
@@ -109,4 +110,4 @@ class Adr:
             hedge = self.hedge(state)
             if hedge:
                 return hedge
-        return self.take(state) or self.convert(state) or (self.quotes(state) if self.make else [])
+        return self.take(state) or (self.do_convert and self.convert(state)) or (self.quotes(state) if self.make else [])

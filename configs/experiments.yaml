@@ -106,3 +106,105 @@ full_delay1:
   strategies: [bond, adr, etf]
   params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
   risk: {max_age: null, legging_tol: {CS: 3}, delay: 1}
+
+# Step 4 ablations (test seeds 1000-1099, paired against `full`; PROGRESS D34). Each is `full` minus one part.
+#   full_no_bond / full_no_adr / full_no_etf: the strategy is not run (without BOND the ETF's BOND leg is never unwound)
+#   full_no_skew: A-S skew off (gamma 0); the ADR quotes and the carry stay
+#   full_no_convert: conversions off for ADR and ETF; a hedged position sits at its limit and blocks new trades
+full_no_bond:
+  bot: strategies
+  strategies: [adr, etf]
+  params: {adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full_no_adr:
+  bot: strategies
+  strategies: [bond, etf]
+  params: {bond: {k: 50, soft: 70}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full_no_etf:
+  bot: strategies
+  strategies: [bond, adr]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full_no_skew:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full_no_convert:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5, convert: false}, etf: {Q: 100, m: 0, convert: false}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+
+# Step 4 ETF batch-size sweep (full has Q 100). Test seeds, reporting only: Q was chosen on dev seeds in step 3 and is not changed (D34).
+full_etfq10:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 10, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full_etfq20:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 20, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+full_etfq50:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 50, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+
+# Step 4 robustness (test seeds 1000-1049, default parameters, NOT retuned for the changed market; PROGRESS D35).
+# Each scenario runs `full` and `bond_final` (BOND alone, 50 / 70) in the same changed market.
+#   no_dislocation: ADR and ETF books are centred on fair value (sd_d = 0): only stale maker quotes are left
+#   high_vol:       every sigma x 2
+#   more_informed:  informed-trader probability iota x 3 on every symbol
+#   tight_books:    maker half-spread h in [1, 2] and maker rate lambda x 1.5 on every symbol (a proxy for a competing market maker)
+full_no_dislocation:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+  market: {dislocation: {ADR: {sd: 0.0}, ETF: {sd: 0.0}}}
+bond_final_no_dislocation:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 50, soft: 70}}
+  risk: {max_age: null}
+  market: {dislocation: {ADR: {sd: 0.0}, ETF: {sd: 0.0}}}
+full_high_vol:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+  market: {fair: {CS: {sigma: 1.0}, AAA: {sigma: 1.6}, BBB: {sigma: 1.2}, CCC: {sigma: 1.0}}}
+bond_final_high_vol:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 50, soft: 70}}
+  risk: {max_age: null}
+  market: {fair: {CS: {sigma: 1.0}, AAA: {sigma: 1.6}, BBB: {sigma: 1.2}, CCC: {sigma: 1.0}}}
+full_more_informed:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+  market: {agents: {BOND: {iota: 0.15}, CS: {iota: 0.3}, ADR: {iota: 0.09}, AAA: {iota: 0.3}, BBB: {iota: 0.3}, CCC: {iota: 0.3}, ETF: {iota: 0.09}}}
+bond_final_more_informed:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 50, soft: 70}}
+  risk: {max_age: null}
+  market: {agents: {BOND: {iota: 0.15}, CS: {iota: 0.3}, ADR: {iota: 0.09}, AAA: {iota: 0.3}, BBB: {iota: 0.3}, CCC: {iota: 0.3}, ETF: {iota: 0.09}}}
+full_tight_books:
+  bot: strategies
+  strategies: [bond, adr, etf]
+  params: {bond: {k: 50, soft: 70}, adr: {Q: 10, m: 0, make: true, gamma: 0.0003, hedge_above: 3, k: 5}, etf: {Q: 100, m: 0}}
+  risk: {max_age: null, legging_tol: {CS: 3}}
+  market: {agents: {BOND: {lam: 1.5, h: [1, 2]}, CS: {lam: 1.5, h: [1, 2]}, ADR: {lam: 0.6, h: [1, 2]}, AAA: {lam: 1.2, h: [1, 2]}, BBB: {lam: 1.2, h: [1, 2]}, CCC: {lam: 1.2, h: [1, 2]}, ETF: {lam: 0.6, h: [1, 2]}}}
+bond_final_tight_books:
+  bot: strategies
+  strategies: [bond]
+  params: {bond: {k: 50, soft: 70}}
+  risk: {max_age: null}
+  market: {agents: {BOND: {lam: 1.5, h: [1, 2]}, CS: {lam: 1.5, h: [1, 2]}, ADR: {lam: 0.6, h: [1, 2]}, AAA: {lam: 1.2, h: [1, 2]}, BBB: {lam: 1.2, h: [1, 2]}, CCC: {lam: 1.2, h: [1, 2]}, ETF: {lam: 0.6, h: [1, 2]}}}

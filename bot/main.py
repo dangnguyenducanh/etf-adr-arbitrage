@@ -39,6 +39,10 @@ class Composite:
         # stray exposure backstop; skips legs a strategy already traded this tick
         msgs += self.legging.decide(state, {m["symbol"] for m in msgs if m["type"] == "add"})
         state.books = now
+        # Cancels first. The exchange handles messages in order, so a re-quoted bid that moved above our old
+        # ask would otherwise be added while that ask still rests, and trade with it (D36). Stable sort: the
+        # order of everything else is unchanged, and an add never matched anything that a cancel removes.
+        msgs.sort(key=lambda m: m["type"] != "cancel")
         return risk.cap_messages(state, msgs, self.max_msgs)
 
 

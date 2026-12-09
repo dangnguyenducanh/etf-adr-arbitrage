@@ -8,6 +8,12 @@
   python scripts/summarize.py by-strategy --runs full_test --out results/by_strategy.csv
   python scripts/summarize.py edge-check --runs full_test --out results/edge_check_m3.csv
 
+  python scripts/summarize.py ablation --runs full_test full_no_bond_test ... --out results/ablation.csv
+  python scripts/summarize.py skew-check --runs full_test full_no_skew_test --out results/skew_vs_as.csv
+  python scripts/summarize.py sweep-q --runs full_etfq10_test ... full_test --out results/sweep_etf_q.csv
+  python scripts/summarize.py headline --runs full_test --out results/headline.json
+
+A run may be written `name@N`: only its first N seeds (robustness runs use 50 of the 100 test seeds).
 `table` is the "Main" table of SPEC section 7 (later steps add columns). `--pair a:b` gives the paired
 difference X_i(a) - X_i(b) over the seeds both runs share, with a 95% bootstrap CI: because the fair
 path and the marketplace draws are the same for a seed whatever the bot does (CRN, D6), the pairing
@@ -33,7 +39,10 @@ def bootstrap_ci(x, n_boot=10_000, seed=0, stat=np.mean):
 
 
 def sessions(run):
-    return pd.read_csv(os.path.join(ROOT, "results", "sessions", f"{run}.csv"))
+    """results/sessions/<run>.csv; `run@N` keeps the first N seeds only (same seeds in every run, so pairing still works)."""
+    name, _, n = run.partition("@")
+    df = pd.read_csv(os.path.join(ROOT, "results", "sessions", f"{name}.csv")).sort_values("seed")
+    return df.head(int(n)) if n else df
 
 
 def describe(run, df):
@@ -174,9 +183,89 @@ def edge_check(run, df):
     return rows
 
 
+def ablation(runs):
+    """SPEC M4: the first run is the reference (`full`); every other run is `full` minus one part, on the
+    same seeds. delta = X_i(full) - X_i(minus part): what the part adds (paired mean, 95% CI, share of seeds)."""
+    ref = runs[0]
+    rows = []
+    for r in runs:
+        df = sessions(r)
+        row = describe_strategies(r, df)
+        for k in STRATS:
+            row[f"pnl_{k}_mean"] = df[f"pnl_{k}"].mean()
+        row["conv_fees_per_session"] = df["conv_fees"].mean()
+        row["maxabs_BOND_max"], row["maxabs_ETF_max"] = int(df["maxabs_BOND"].max()), int(df["maxabs_ETF"].max())
+        if r != ref:
+            p = paired(ref, r)
+            row.update(delta_vs_full=p["delta_mean"], delta_ci95_lo=p["ci95_lo"], delta_ci95_hi=p["ci95_hi"],
+                       frac_full_better=p["frac_a_better"])
+        rows.append(row)
+    return rows
+
+
+def skew_check(runs):
+    """SPEC M4 "A-S reference": skew on (first run) against skew off (second run). The same three ratios as
+    Avellaneda-Stoikov (2008) Tables 1 and 3: profit, std(profit), std(final q). Our q is the net exposure to
+    the CS price, q_ADR + q_CS (the only place the skew acts); we also give the final ADR position."""
+    on, off = (sessions(r) for r in runs)
+    rows = []
+    for name, df in zip(runs, (on, off)):
+        e = (df["q_final_ADR"] + df["q_final_CS"]).to_numpy()
+        rows.append(dict(source=name, profit=df["pnl_final"].mean(), std_profit=df["pnl_final"].std(ddof=1),
+                         std_final_net_cs=e.std(ddof=1), mean_abs_final_net_cs=np.abs(e).mean(),
+                         std_final_adr=df["q_final_ADR"].std(ddof=1), max_abs_net_cs=df["maxexp_CS"].max(),
+                         mean_max_abs_net_cs=df["maxexp_CS"].mean()))
+    a, b = rows
+    rows.append({"source": "ratio skew on / off (this project)", **{k: a[k] / b[k] if b[k] else float("nan") for k in a if k != "source"}})
+    # Published values (A-S 2008, Table 1: gamma 0.1, Table 3: gamma 1; 1000 simulations each), inventory vs symmetric strategy.
+    for tab, (p1, p0, s1, s0, q1, q0) in (("Table 1", (65.0, 68.4, 6.6, 12.7, 2.9, 8.4)), ("Table 3", (31.4, 44.0, 5.0, 11.0, 1.7, 5.1))):
+        rows.append(dict(source=f"ratio inventory / symmetric, A-S 2008 {tab}", profit=p1 / p0, std_profit=s1 / s0,
+                         std_final_net_cs=q1 / q0))
+    return rows
+
+
+def sweep_q(runs):
+    """SPEC section 7 ETF Q sweep: the fee per share (100 / Q) against the limit room an ETF position uses."""
+    rows = []
+    for r in runs:
+        df = sessions(r)
+        d = os.path.join(ROOT, "data", "runs", r.partition("@")[0])
+        row = describe_strategies(r, df)
+        row["etf_Q"] = config_of(r, df)["params"]["etf"]["Q"]
+        row["pnl_etf_mean"], row["pnl_etf_sharpe"] = df["pnl_etf"].mean(), df["pnl_etf"].mean() / df["pnl_etf"].std(ddof=1)
+        fl = pd.read_parquet(os.path.join(d, "fills.parquet"), columns=["kind", "strategy"])
+        row["etf_converts_per_session"] = float(((fl.kind == "convert") & (fl.strategy == "etf")).sum() / len(df))
+        q = pd.read_parquet(os.path.join(d, "ticks.parquet"), columns=["q_ETF"]).q_ETF.abs()     # logged every 10 ticks
+        row["etf_at_limit_share_of_logged_ticks"], row["etf_above_90_share"] = float((q >= 100).mean()), float((q > 90).mean())
+        row["maxabs_ETF_median"] = float(df["maxabs_ETF"].median())
+        rows.append(row)
+    return rows
+
+
+LIMITS = dict(BOND=100, CS=10, ADR=10, AAA=100, BBB=100, CCC=100, ETF=100)    # configs/default.yaml public.symbols
+
+
+def headline(run):
+    """results/headline.json: the numbers the CV bullet is filled from (SPEC section 6)."""
+    df = sessions(run)
+    x = df["pnl_final"].to_numpy()
+    lo, hi = bootstrap_ci(x)
+    by = {s: dict(max_abs_shares=int(df[f"maxabs_{s}"].max()), median_max_abs_shares=float(df[f"maxabs_{s}"].median()),
+                  limit=L, max_pct_of_limit=100 * df[f"maxabs_{s}"].max() / L) for s, L in LIMITS.items()}
+    top = max(by, key=lambda s: by[s]["max_pct_of_limit"])
+    return dict(run=run, config=df["config"].iloc[0], seeds=f"{int(df.seed.min())}-{int(df.seed.max())}", ticks=int(df["ticks"].iloc[0]),
+                n_sessions=len(x), pnl_mean=float(x.mean()), pnl_ci95=[lo, hi], pnl_median=float(np.median(x)),
+                pnl_std=float(x.std(ddof=1)), sharpe_per_session=float(x.mean() / x.std(ddof=1)), p_loss=float((x < 0).mean()),
+                pnl_min=float(x.min()), max_inv_pct=float(df["max_inv_pct"].max()), max_inv_symbol=top,
+                max_inv_symbols_at_100pct=[s for s in by if by[s]["max_pct_of_limit"] >= 100 - 1e-9],
+                median_session_max_inv_pct=float(df["max_inv_pct"].median()), max_inv_by_symbol=by,
+                limit_rejects=int(df["n_reject_limit"].sum()), other_rejects=int(df["n_reject_other"].sum()),
+                self_trades=int(df["n_self_trades"].sum()), blow_outs=int(df["blown_out"].sum()))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["sanity", "table", "bond-checks", "main", "by-strategy", "edge-check"])
+    ap.add_argument("what", choices=["sanity", "table", "bond-checks", "main", "by-strategy", "edge-check", "ablation", "skew-check", "sweep-q", "headline"])
     ap.add_argument("--runs", nargs="+", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--pair", action="append", default=[], metavar="A:B", help="paired difference A - B (table)")
@@ -190,6 +279,19 @@ def main():
         rows = [describe_strategies(r, sessions(r)) for r in a.runs]
     elif a.what == "by-strategy":
         rows = [x for r in a.runs for x in by_strategy(r, sessions(r))]
+    elif a.what == "ablation":
+        rows = ablation(a.runs)
+    elif a.what == "skew-check":
+        rows = skew_check(a.runs)
+    elif a.what == "sweep-q":
+        rows = sweep_q(a.runs)
+    elif a.what == "headline":
+        import json
+        h = headline(a.runs[0])
+        with open(os.path.join(ROOT, a.out), "w") as f:
+            json.dump(h, f, indent=2)
+        print(json.dumps(h, indent=2))
+        return
     elif a.what == "edge-check":
         rows = [x for r in a.runs for x in edge_check(r, sessions(r))]
     else:

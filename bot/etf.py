@@ -29,8 +29,9 @@ NAME = "etf"
 class Etf:
     name = NAME
 
-    def __init__(self, Q=50, m=1.0, max_units=10):
-        self.Q, self.m, self.max_units = Q, m, max_units
+    def __init__(self, Q=50, m=1.0, max_units=10, convert=True):
+        # convert=False is the `full_no_convert` ablation: hedged inventory is never turned back into the basket
+        self.Q, self.m, self.max_units, self.do_convert = Q, m, max_units, convert
         self.group = 0
 
     def c(self, state):
@@ -95,4 +96,4 @@ class Etf:
         return []
 
     def decide(self, state):
-        return self.take(state) or self.convert(state)
+        return self.take(state) or (self.do_convert and self.convert(state)) or []

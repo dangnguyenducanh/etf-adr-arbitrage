@@ -164,3 +164,10 @@ def test_risk_exposures_net_the_converted_symbols():
     st.pos["ETF"] = 7
     ex = risk.exposures(st)
     assert ex["AAA"] == pytest.approx(-2 + 1.4) and ex["BBB"] == pytest.approx(-3 + 2.1) and "BOND" not in ex
+
+
+def test_convert_off_never_converts():
+    hedged = {"ETF": 50, "AAA": -10, "BBB": -15, "CCC": -10}
+    e, st = world(books(2400, 2600), hedged)
+    assert [m["type"] for m in bot(Q=50).decide(st)] == ["convert"]
+    assert bot(Q=50, convert=False).decide(st) == []
