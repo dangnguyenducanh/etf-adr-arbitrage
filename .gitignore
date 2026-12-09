@@ -1,0 +1,20 @@
+# Generated data and logs (TEAM_RULES: never commit data)
+data/
+logs/
+build/
+third_party/
+*.parquet
+*.zip
+*.gz
+*.hdf5
+*.npy
+*.npz
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/

@@ -1,0 +1,8 @@
+# Python 3.11. Exchange and bot use only the standard library (asyncio, json);
+# these are for the simulator RNG, logs, summaries and the plot.
+numpy==2.4.6
+pandas==3.1.2
+pyarrow==26.0.1
+matplotlib==3.11.2
+PyYAML==6.0.4
+pytest==9.2.0
