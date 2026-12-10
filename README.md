@@ -1,75 +1,60 @@
 # etf-adr-arbitrage
 
-A small electronic exchange and a trading bot that runs on it. The exchange has price-time-priority
+A small electronic exchange and a trading bot that makes markets in a bond and arbitrages an ADR and an ETF on it.
+
+## 1. Project Introduction
+
+I built a small electronic exchange and a trading bot that runs on it. The exchange has price-time-priority
 order books, position limits and conversion fees. The bot makes markets in a bond, pairs an ADR with its
 common stock, and trades an ETF against its basket. It is a rebuild of the exercise in Jane Street's
 Electronic Trading Challenge (ETC), with the exchange written here too. Everything is Python (`asyncio`,
 JSON lines over TCP). There is no external data: every session is generated from a seed.
 
+The problem is to make money from quoting a bond and from two prices that drift away from fair value (an
+illiquid ADR against its liquid stock, and an illiquid ETF against its basket) while staying inside
+position limits and paying conversion fees. I wrote the exchange as well as the bot, so the market, the
+limits and the fees are mine and every session can be reproduced from its seed.
+
+Headline result: on 100 test sessions the full bot earns a mean PnL of 2158.3 per session (95% CI
+[2110, 2208]) and made money in all 100 sessions. Most of that comes from the mispricing I built into the
+simulator (see Robustness and the limits in section 6).
+
 All PnL below is in simulator price units, after conversion fees, marked at the hidden fair value. It is
 **not comparable** to published ETC scores, which come from Jane Street's own marketplace.
 
-## Results
+## 2. Project Overview, Features and Results
 
-Test seeds 1000-1099, 100 sessions per row, 2000 ticks per session, default market. The seeds were never
-used to choose a parameter. Source: `results/summary_main.csv`, written by `scripts/make_results.sh`
-(its `main` step) from the session files in `results/sessions/`. Sharpe is per session (mean / std,
-not annualised). Max inventory is the largest `|position| / limit` over all symbols, ticks and sessions.
+### Features
 
-| run | what it does | mean PnL | 95% CI | median | std | Sharpe | max inv % (max / median) | fill rate | converts / session |
-|---|---|---|---|---|---|---|---|---|---|
-| random_taker | crosses the spread at random (sanity check) | -4390.7 | [-4536, -4248] | -4384.3 | 746.2 | -5.88 | 100 / 100 | 1.00 | 0 |
-| naive_bond | fixed 999/1001 quotes, size 10 (the handout's step 1) | 844.4 | [835, 854] | 840.0 | 50.0 | 16.88 | 100 / 57 | 0.98 | 0 |
-| bond_only | BOND quotes, size 30, soft limit 50 | 1346.9 | [1314, 1380] | 1354.5 | 169.8 | 7.93 | 60 / 58 | 0.59 | 0 |
-| bond_final | BOND quotes, size 50, soft limit 70 | 1449.2 | [1417, 1481] | 1453.0 | 161.6 | 8.97 | 80 / 77 | 0.55 | 0 |
-| bond_adr | bond_final + ADR pairing | 1687.7 | [1654, 1722] | 1689.4 | 172.4 | 9.79 | 100 / 100 | 0.40 | 1.68 |
-| **full** | bond_final + ADR + ETF | **2158.3** | [2110, 2208] | 2146.9 | 247.3 | 8.73 | 100 / 100 | 0.45 | 2.24 |
+- A price-time-priority exchange with position limits and conversion fees, written here (`exchange/`).
+- A marketplace simulator with makers, takers and informed traders, and a hidden fair value per symbol.
+- A lock-step clock: a seed always gives the same market and the same result, whatever the host load.
+- Three strategies that use only visible prices: BOND market making, ADR pairing and ETF arbitrage (`bot/`).
+- A risk layer: limit pre-check, message cap, cancels before adds, and a backstop for unhedged legs.
+- Per-strategy sub-ledgers that add up to the exchange's PnL, and tables for the ablation, the ETF batch
+  size and robustness runs (`scripts/summarize.py`).
 
-Every one of these runs has 0 limit rejects, 0 other rejects, 0 self-trades and 0 blow-outs. `full` made
-money in all 100 sessions (lowest 1623.0). Each session takes about 0.67 s (median, load average 34,
-`results/sessions/full_test.csv`).
+### Architecture and layout
 
-Paired differences on the same seeds (`results/paired_main.csv`). The fair path and the marketplace's
-random draws for a seed do not depend on the bot, so a paired difference removes most market noise.
-The first run beats the second on all 100 seeds in every row.
+The exchange and the bot are two processes that talk JSON lines over TCP. The exchange runs the
+marketplace and moves a hidden fair value each tick. The bot reads the books and sends `add`, `cancel` and
+`convert` messages (protocol under "Exchange" below). In each tick the exchange handles the bot's messages
+first and then moves the market.
 
-| first minus second | mean difference | 95% CI |
-|---|---|---|
-| bond_final - naive_bond | +604.8 | [576, 634] |
-| bond_adr - bond_final (ADR adds) | +238.5 | [226, 251] |
-| full - bond_adr (ETF adds) | +470.6 | [433, 510] |
-| full - bond_final | +709.1 | [667, 754] |
-| full - naive_bond | +1313.9 | [1268, 1362] |
+    exchange/   book.py (order book), engine.py (accounts, limits, conversions, PnL), market.py (simulator),
+                protocol.py (JSON lines), server.py (lock-step asyncio server)
+    bot/        client.py (state, ex-self books), risk.py, bond.py, adr.py, etf.py, legs.py (shared helpers),
+                baselines.py, main.py (compose strategies; CLI), dummy.py (prints books)
+    scripts/    run_sessions.py, run_m4.sh, sweep.py, summarize.py, make_results.sh, plot_pnl.py, bench_runtime.py
+    configs/    default.yaml (frozen market and rules), experiments.yaml (every named run)
+    results/    committed summaries, one CSV of sessions per run, the plot
+    tests/      143 tests: matching, limits, conversions, protocol, accounting, determinism, CRN, no-leak,
+                strategies replayed on the real engine, real TCP sessions
+    SPEC.md     the contract the build followed        PROGRESS.md   the log, with every decision
 
-Where `full` earns its PnL (`results/by_strategy.csv`, from the per-strategy sub-ledgers; they add up to
-the exchange's PnL in every session, difference 0.0):
+### What the bot is up against
 
-| strategy | mean PnL | share | Sharpe | fill rate | converts / session | max position (shares) |
-|---|---|---|---|---|---|---|
-| BOND market making | 1451.8 | 67% | 9.15 | 0.55 | 0 | BOND 80 |
-| ADR pairing (+ quotes) | 238.5 | 11% | 3.73 | 0.12 | 1.68 | ADR 10, CS 10 |
-| ETF arbitrage | 468.0 | 22% | 2.40 | 1.00 | 0.56 | ETF 100, AAA 20, BBB 30, CCC 20 |
-
-### CV bullet (filled from `results/headline.json`, written by `python scripts/summarize.py headline --runs full_test --out results/headline.json`)
-
-> Built a price-time-priority matching engine and a trading bot for bond, ADR and ETF arbitrage with
-> conversion fees and position limits; earned 2158 simulated PnL per session (95% CI [2110, 2208]) over
-> 100 sessions with max inventory 100% of the position limit (CS, ADR and ETF reach it; BOND peaks at 80%),
-> using fair-value market making, ADR pairing and ETF creation/redemption.
-
-The 100% comes from small limits: CS and ADR are limited to 10 shares. The bot never breached a limit.
-
-### The key plot
-
-![Mean PnL over a session](results/pnl_over_time.png)
-
-`results/pnl_over_time.png` (`python scripts/plot_pnl.py`): mean mark-to-market PnL against tick for BOND
-alone, BOND + ADR and the full bot, 100 test sessions each, with the 10th to 90th percentile band. BOND
-earns steadily. The ETF adds the most, and its band is the widest: it is the least steady part.
-
-## What the bot is up against
-
-### Market design (`exchange/market.py`, `configs/default.yaml`)
+#### Market design (`exchange/market.py`, `configs/default.yaml`)
 
 Seven symbols, the same limits, fees and basket as the ETC handout, with generic names:
 
@@ -97,7 +82,7 @@ Conversions: 1 ADR = 1 CS for a fee of 10, any size. 10 ETF = 3 BOND + 2 AAA + 3
   from 0.25 / 0.3 to 0.4 so that books are two-sided on at least 95% of ticks (chosen with an idle bot,
   `results/liquidity_sweep_m1.csv`).
 
-### Exchange (`exchange/book.py`, `engine.py`, `server.py`)
+#### Exchange (`exchange/book.py`, `engine.py`, `server.py`)
 
 - Price-time priority. An incoming order trades at the resting order's price and sweeps levels.
   The rest of the order rests. Cancels always answer `out`.
@@ -117,7 +102,7 @@ Conversions: 1 ADR = 1 CS for a fee of 10, any size. 10 ETF = 3 BOND + 2 AAA + 3
 - PnL is `cash + sum(q * F)`, computed by the exchange. If it falls below -30,000 the bot is flattened and
   closed (never happened).
 
-## Strategies (`bot/`)
+### Strategies (`bot/`)
 
 All three use a price they can see, never the hidden fair value. The bot subtracts its own resting size
 from every book before using it, so it cannot penny itself.
@@ -153,7 +138,64 @@ the Avellaneda-Stoikov reservation price, eq. (29): `r = F_hat - e * gamma * sig
 the net exposure to the stock's price and `sigma^2` an EWMA of squared mid changes. It is used on the ADR
 quotes only. BOND has no price risk and the ETF is hedged on entry.
 
-## Ablation: what each part adds
+### Results
+
+Test seeds 1000-1099, 100 sessions per row, 2000 ticks per session, default market. The seeds were never
+used to choose a parameter. Source: `results/summary_main.csv`, written by `scripts/make_results.sh`
+(its `main` step) from the session files in `results/sessions/`. Sharpe is per session (mean / std,
+not annualised). Max inventory is the largest `|position| / limit` over all symbols, ticks and sessions.
+
+| run | what it does | mean PnL | 95% CI | median | std | Sharpe | max inv % (max / median) | fill rate | converts / session |
+|---|---|---|---|---|---|---|---|---|---|
+| random_taker | crosses the spread at random (sanity check) | -4390.7 | [-4536, -4248] | -4384.3 | 746.2 | -5.88 | 100 / 100 | 1.00 | 0 |
+| naive_bond | fixed 999/1001 quotes, size 10 (the handout's step 1) | 844.4 | [835, 854] | 840.0 | 50.0 | 16.88 | 100 / 57 | 0.98 | 0 |
+| bond_only | BOND quotes, size 30, soft limit 50 | 1346.9 | [1314, 1380] | 1354.5 | 169.8 | 7.93 | 60 / 58 | 0.59 | 0 |
+| bond_final | BOND quotes, size 50, soft limit 70 | 1449.2 | [1417, 1481] | 1453.0 | 161.6 | 8.97 | 80 / 77 | 0.55 | 0 |
+| bond_adr | bond_final + ADR pairing | 1687.7 | [1654, 1722] | 1689.4 | 172.4 | 9.79 | 100 / 100 | 0.40 | 1.68 |
+| **full** | bond_final + ADR + ETF | **2158.3** | [2110, 2208] | 2146.9 | 247.3 | 8.73 | 100 / 100 | 0.45 | 2.24 |
+
+Every one of these runs has 0 limit rejects, 0 other rejects, 0 self-trades and 0 blow-outs. `full` made
+money in all 100 sessions (lowest 1623.0).
+
+Paired differences on the same seeds (`results/paired_main.csv`). The fair path and the marketplace's
+random draws for a seed do not depend on the bot, so a paired difference removes most market noise.
+The first run beats the second on all 100 seeds in every row.
+
+| first minus second | mean difference | 95% CI |
+|---|---|---|
+| bond_final - naive_bond | +604.8 | [576, 634] |
+| bond_adr - bond_final (ADR adds) | +238.5 | [226, 251] |
+| full - bond_adr (ETF adds) | +470.6 | [433, 510] |
+| full - bond_final | +709.1 | [667, 754] |
+| full - naive_bond | +1313.9 | [1268, 1362] |
+
+Where `full` earns its PnL (`results/by_strategy.csv`, from the per-strategy sub-ledgers; they add up to
+the exchange's PnL in every session, difference 0.0):
+
+| strategy | mean PnL | share | Sharpe | fill rate | converts / session | max position (shares) |
+|---|---|---|---|---|---|---|
+| BOND market making | 1451.8 | 67% | 9.15 | 0.55 | 0 | BOND 80 |
+| ADR pairing (+ quotes) | 238.5 | 11% | 3.73 | 0.12 | 1.68 | ADR 10, CS 10 |
+| ETF arbitrage | 468.0 | 22% | 2.40 | 1.00 | 0.56 | ETF 100, AAA 20, BBB 30, CCC 20 |
+
+
+#### Headline numbers (`results/headline.json`, written by `python scripts/summarize.py headline --runs full_test --out results/headline.json`)
+
+The `full` bot earned 2158 simulated PnL per session (95% CI [2110, 2208]) over 100 sessions, with max
+inventory 100% of the position limit (CS, ADR and ETF reach it; BOND peaks at 80%), using fair-value market
+making, ADR pairing and ETF creation/redemption.
+
+The 100% comes from small limits: CS and ADR are limited to 10 shares. The bot never breached a limit.
+
+#### The key plot
+
+![Mean PnL over a session](results/pnl_over_time.png)
+
+`results/pnl_over_time.png` (`python scripts/plot_pnl.py`): mean mark-to-market PnL against tick for BOND
+alone, BOND + ADR and the full bot, 100 test sessions each, with the 10th to 90th percentile band. BOND
+earns steadily. The ETF adds the most, and its band is the widest: it is the least steady part.
+
+### Ablation: what each part adds
 
 Test seeds, 100 sessions, paired against `full`. Source: `results/ablation.csv`
 (`scripts/summarize.py ablation`). "Adds" = mean of `PnL(full) - PnL(full minus the part)` with a 95%
@@ -183,7 +225,7 @@ Max inventory is 100% of a limit in every row. 0 limit rejects, 0 self-trades, 0
   cancel. An offsetting trade on the other side also closes a hedged position for free, which is why
   recycling limits through a conversion matters less than in the handout's framing.
 
-### Skew against Avellaneda and Stoikov's tables
+#### Skew against Avellaneda and Stoikov's tables
 
 `results/skew_vs_as.csv` (`scripts/summarize.py skew-check`). Ratios of "with inventory skew" to "without".
 The paper's values are from its Tables 1 (gamma 0.1) and 3 (gamma 1), 1000 simulations each.
@@ -200,7 +242,7 @@ only tool. Here almost every position is hedged in the same tick, and the bot ca
 CS exposure. There is little inventory risk for the skew to remove. With immediate hedging the skew has
 no effect at all (identical PnL for every gamma, `results/tuning_adr_make_m3.csv`).
 
-### ETF batch size Q: fee against limit room
+#### ETF batch size Q: fee against limit room
 
 `results/sweep_etf_q.csv` (`scripts/summarize.py sweep-q`), test seeds, 100 sessions. A conversion costs
 100 whatever the size, so a larger `Q` spreads the fee over more shares (`c = 100 / Q`) but holds more of
@@ -218,7 +260,7 @@ The average ETF edge is about 1.2 per ETF share (`results/edge_check_m3.csv`), s
 wipes it out. Mean PnL rises with `Q` and Sharpe falls. I chose `Q = 100` for the mean, which is the
 stated goal, and it is the riskiest of the four.
 
-### Robustness
+#### Robustness
 
 `results/robustness.csv` and `results/paired_robustness.csv` (`scripts/summarize.py main` with
 `--pair`; see `scripts/make_results.sh`). Test seeds 1000-1049 (50 sessions) for the four changed
@@ -247,7 +289,13 @@ markets, with the same bot parameters (not retuned). Each row compares `full` wi
   falls to 747.4, and the total is down 432.0. The backstop kept exposure bounded and there were 0 limit
   rejects and 0 self-trades. In a market where the bot is not first, the ETF strategy is fragile.
 
-## What didn't work
+### Benchmarks and measurements
+
+Each session takes about 0.67 s (median, load average 34, `results/sessions/full_test.csv`). The runs
+here used 4 workers pinned to 8 cores of a shared machine at a load average of 30 to 50. Results do not
+depend on the host load or on the number of workers (lock-step clock); only the logged `runtime_s` does.
+
+### What didn't work
 
 Each item has its numbers and file.
 
@@ -291,9 +339,36 @@ Each item has its numbers and file.
 10. **First market settings gave one-sided ADR books** on 6.9% of ticks (target: at most 5%). Raising the
     ADR and ETF maker rate fixed it (1.5%).
 
-## Reproduce
+## 3. Tech Stack, APIs, and Other Resources
 
-    pip install -r requirements.txt         # Python 3.11
+- **Language:** Python 3.11. The exchange and the bot use only the standard library (`asyncio`, `json`).
+- **Libraries** (`requirements.txt`): numpy 2.4.6, pandas 3.1.2, pyarrow 26.0.1, matplotlib 3.11.2,
+  PyYAML 6.0.4 for the simulator random numbers, logs, summaries and the plot; pytest 9.2.0 for the tests.
+- **Tools:** shell scripts `scripts/run_m4.sh` and `scripts/make_results.sh` to run and rebuild results.
+- **External APIs:** none.
+- **Data:** none is downloaded or redistributed. Every session is generated from a seed by the simulator
+  (`exchange/market.py`, `configs/default.yaml`). Session files and summaries in `results/` are my own
+  outputs. Ticks and fills go to `data/runs/` (not committed, about 30 MB).
+
+### Papers, specs and prior work
+
+- ETC 2020 handout (limits, fees, basket, protocol, PnL and blow-out rules), copy in a public repo:
+  https://raw.githubusercontent.com/jiayushe/jane-street-etc/HEAD/challenge/etc.html. Facts restated
+  here, text not redistributed.
+- M. Avellaneda and S. Stoikov (2008), *High-frequency trading in a limit order book*, Quantitative
+  Finance 8(3):217-224. Eq. (1) mid-price, eq. (29) reservation price, Tables 1 and 3.
+  https://math.nyu.edu/inmemoriam/avellaneda/HighFrequencyTrading.pdf
+- L. Glosten and P. Milgrom (1985), *Bid, ask and transaction prices in a specialist market with
+  heterogeneously informed traders*, Journal of Financial Economics 14:71-100.
+- Write-ups of ETC bots, read for ideas only: kvyuan/JaneSteetETC (ADR pairing, ETF arbitrage),
+  manoflearning/jane-street-etc (BOND 999/1001), yafet-a/Jane-Street-FTTP-Trading-Bot (pennying, CS mid
+  as ADR fair value), EnriqueKhai/JaneStreetETC22 (conversion fees; BSD-3).
+
+## 4. Getting Started: Setup and Running Instructions
+
+Prerequisites: Python 3.11 and `pip`.
+
+    pip install -r requirements.txt
     python -m pytest -q tests               # 143 tests, about 20 s
 
     # one session by hand: exchange in one terminal, bot in another
@@ -312,16 +387,33 @@ Each item has its numbers and file.
 
 Environment variables: `PYTHON` for the interpreter (default `python`), `WORKERS` and `TASKSET` for
 `run_m4.sh`. Session files go to `results/sessions/<config>_<dev|test>.csv`. Ticks and fills go to
-`data/runs/` (not committed, about 30 MB). The tuning grids (`results/tuning_*.csv`) were run with `scripts/sweep.py` and the settings listed in `PROGRESS.md`, for example
+`data/runs/` (not committed, about 30 MB). The tuning grids (`results/tuning_*.csv`) were run with
+`scripts/sweep.py` and the settings listed in `PROGRESS.md`, for example
 `python scripts/sweep.py --config bond_only --seeds 0:20 --out results/tuning_bond_refresh_m4.csv --set params.bond.k=10 --set params.bond.soft=50 --set risk.max_age=null,100,20`.
 Dev seeds (below 1000) are for tuning and the runner refuses to mix them with test seeds. The sweep
 script refuses test seeds.
 
-Results do not depend on the host load or on the number of workers (lock-step clock). Only the logged
-`runtime_s` does. The runs here used 4 workers pinned to 8 cores of a shared machine at a load average
-of 30 to 50.
+Results do not depend on the host load or on the number of workers (lock-step clock).
 
-## Data notes and limits
+## 5. How to Contribute and Report Issues
+
+Open issues and pull requests at https://github.com/dangnguyenducanh/etf-adr-arbitrage. Before a pull
+request, run the tests (the repo has no linter configured):
+
+    python -m pytest -q tests
+
+If a change affects results, rebuild them with `scripts/make_results.sh` so the tables and
+`results/` stay in step.
+
+## 6. Conclusion and License
+
+The project shows that on a market I built, a bot that makes markets in BOND, pairs an ADR with its stock
+and trades an ETF against its basket beats a BOND-only bot on all 100 seeds, and that each part adds what
+its own ledger says. It also shows how much of that depends on the simulator: without the dislocation the
+ADR and ETF add little, and when the bot reads the books one tick late the ETF strategy falls from 468.0
+to 51.1.
+
+### Limits
 
 - **No real data.** Everything comes from my simulator. Profit depends on its parameters, mostly on how
   far the illiquid legs drift from fair value and on how active the informed traders are. The
@@ -348,31 +440,14 @@ of 30 to 50.
 - The ETC scores quoted by other candidates ($20,000 in minutes, $3,394,715 over 12 rounds) come from a
   private marketplace and are not comparable. No code was copied from any of the reference repositories
   (all but one have no licence).
-- Python only. The optional C++ port was skipped.
 
-## Layout
+### Next steps
 
-    exchange/   book.py (order book), engine.py (accounts, limits, conversions, PnL), market.py (simulator),
-                protocol.py (JSON lines), server.py (lock-step asyncio server)
-    bot/        client.py (state, ex-self books), risk.py, bond.py, adr.py, etf.py, legs.py (shared helpers),
-                baselines.py, main.py (compose strategies; CLI), dummy.py (prints books)
-    scripts/    run_sessions.py, run_m4.sh, sweep.py, summarize.py, make_results.sh, plot_pnl.py, bench_runtime.py
-    configs/    default.yaml (frozen market and rules), experiments.yaml (every named run)
-    results/    committed summaries, one CSV of sessions per run, the plot
-    tests/      143 tests: matching, limits, conversions, protocol, accounting, determinism, CRN, no-leak,
-                strategies replayed on the real engine, real TCP sessions
-    SPEC.md     the contract the build followed        PROGRESS.md   the log, with every decision
+Not done: the optional C++ port was skipped (Python only). No competing market maker is modelled, and the
+latency run is the only stand-in for a market where the bot does not act first.
 
-## References
+### License
 
-- ETC 2020 handout (limits, fees, basket, protocol, PnL and blow-out rules), copy in a public repo:
-  https://raw.githubusercontent.com/jiayushe/jane-street-etc/HEAD/challenge/etc.html. Facts restated
-  here, text not redistributed.
-- M. Avellaneda and S. Stoikov (2008), *High-frequency trading in a limit order book*, Quantitative
-  Finance 8(3):217-224. Eq. (1) mid-price, eq. (29) reservation price, Tables 1 and 3.
-  https://math.nyu.edu/inmemoriam/avellaneda/HighFrequencyTrading.pdf
-- L. Glosten and P. Milgrom (1985), *Bid, ask and transaction prices in a specialist market with
-  heterogeneously informed traders*, Journal of Financial Economics 14:71-100.
-- Write-ups of ETC bots, read for ideas only: kvyuan/JaneSteetETC (ADR pairing, ETF arbitrage),
-  manoflearning/jane-street-etc (BOND 999/1001), yafet-a/Jane-Street-FTTP-Trading-Bot (pennying, CS mid
-  as ADR fair value), EnriqueKhai/JaneStreetETC22 (conversion fees; BSD-3).
+MIT, see `LICENSE` (Copyright (c) 2026 dangnguyenducanh). Third-party material keeps its own licence: the
+ETC handout is not redistributed (facts restated, text not copied), the reference repositories are credited
+for ideas only and no code was copied from them, and the papers cited above belong to their authors.

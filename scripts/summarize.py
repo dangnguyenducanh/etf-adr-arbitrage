@@ -246,7 +246,7 @@ LIMITS = dict(BOND=100, CS=10, ADR=10, AAA=100, BBB=100, CCC=100, ETF=100)    # 
 
 
 def headline(run):
-    """results/headline.json: the numbers the CV bullet is filled from (SPEC section 6)."""
+    """results/headline.json: the headline numbers (SPEC section 6)."""
     df = sessions(run)
     x = df["pnl_final"].to_numpy()
     lo, hi = bootstrap_ci(x)

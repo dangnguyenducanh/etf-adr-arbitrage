@@ -31,10 +31,9 @@ Three talking points the owner should be able to defend:
 3. **Lock-step simulation.** Every session is exactly reproducible from its seed and does not depend
    on host load.
 
-**Target CV bullet** (placeholders filled only from `results/headline.json`, see section 6):
-> Built a price-time-priority matching engine and a trading bot for bond, ADR and ETF arbitrage with
-> conversion fees and position limits; earned [X] simulated PnL per session over [N] sessions with max
-> inventory [Y], using fair-value market making, ADR pairing and ETF creation/redemption.
+**Headline claim** (the numbers X, N and Y are filled only from `results/headline.json`, see section 6): a
+price-time-priority matching engine and a trading bot for bond, ADR and ETF arbitrage with conversion
+fees and position limits, with [X] simulated PnL per session over [N] sessions and max inventory [Y].
 
 ---
 
@@ -54,7 +53,7 @@ External sources are references for the rules and the method only. Nothing is do
 | EnriqueKhai/JaneStreetETC22 | https://github.com/EnriqueKhai/JaneStreetETC22 | 200, BSD-3 | ADR arb ~$300/round; fee 10 (ADR) and 100 (ETF) |
 | Avellaneda & Stoikov (2008), *High-frequency trading in a limit order book*, Quant. Finance 8(3):217-224 | https://math.nyu.edu/inmemoriam/avellaneda/HighFrequencyTrading.pdf | 200, 423 KB | Eq. (1) mid-price model, eq. (8)/(29) reservation price, eq. (30) spread, Tables 1-3 |
 | Glosten & Milgrom (1985), J. Financial Economics 14:71-100 | (cited, not fetched) | - | Why informed vs uninformed flow creates adverse selection for a market maker |
-| Candidate resume (Alexandra Sanchez) | https://designftw.csail.mit.edu/submissions/hw5/hw5-alexsanc123/homepage/images/resume.pdf | **404** | Context only ("over $20,000 within minutes"), quoted from the brief |
+| Another candidate's public submission page | (link dead) | **404** | Context only ("over $20,000 within minutes") |
 
 **Licence limits.** The reference repos have no licence (all rights reserved), except JaneStreetETC22
 (BSD-3). **We copy no code from any of them.** We restate the handout's facts (limits, fees, basket)
@@ -428,15 +427,16 @@ All runs: `taskset -c 20-23`, `PYTHONHASHSEED=0`, `OMP/MKL/OPENBLAS_NUM_THREADS=
   investigated and written up.
 
 **M5. README**
-- Opens with the results table (from `results/summary_main.csv`), then the key plot, market design,
-  strategies with the math above, ablation and robustness tables, "What didn't work" with numbers,
-  reproduce steps (generic commands), data notes and limits (section 2.3), references.
-- Every number names its source file and the command that produced it. The CV bullet is filled from
+- Six sections: introduction; overview, features and results (results table from `results/summary_main.csv`,
+  the key plot, market design, strategies with the math above, ablation and robustness tables, "What didn't
+  work" with numbers); tech stack and references; setup and reproduce steps (generic commands); how to
+  contribute; conclusion with data notes and limits (section 2.3) and the licence.
+- Every number names its source file and the command that produced it. The headline numbers are filled from
   `results/headline.json`.
 
 ---
 
-## 6. Measurement plan for the CV bullet
+## 6. Measurement plan for the headline numbers
 
 | Placeholder | Metric | Protocol | Produced by |
 |---|---|---|---|
@@ -561,6 +561,6 @@ session; any web UI.
 - Acceptance: the paired Δ with 95% CI for each of the five ablations (N = 100); the skew ablation is
   compared with A-S Tables 1 and 3; the README follows section 5 M5 and TEAM_RULES (results table first,
   one plot, math, "What didn't work" with numbers, generic reproduce commands, data limits, references);
-  every README number traces to a `results/` file and a command; the CV bullet's X/N/Y come from
+  every README number traces to a `results/` file and a command; the headline X/N/Y come from
   `headline.json`; the full pytest suite passes; no file over 5 MB and no data committed; commit
   `docs: README with results`.
