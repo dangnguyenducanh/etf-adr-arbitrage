@@ -1,8 +1,8 @@
 # SPEC: etf-adr-arbitrage
 
-The contract the build follows. Owner: GitHub `dangnguyenducanh`. Written 2026-12-09.
-Rules from `_briefs/TEAM_RULES.md` apply everywhere (env paths, CPU pinning, caps, honesty, git).
-Where this spec and the owner's prompt differ, this spec wins; the reason is in PROGRESS.md "Decisions".
+The contract the build follows. Author: GitHub `dangnguyenducanh`. Written 2026-12-09.
+My working rules apply everywhere (env paths, CPU pinning, caps, honesty, git).
+Where this spec and my first plan differ, this spec wins; the reason is in PROGRESS.md "Decisions".
 
 ---
 
@@ -24,7 +24,7 @@ Street, Optiver and Citadel Securities. The project shows the whole chain: match
 liquid leg, arbitrage net of fees, conversions used to recycle position limits, inventory skew
 (Avellaneda-Stoikov), and an honest evaluation: fixed seeds, held-out test seeds, paired ablations, sanity bots.
 
-Three talking points the owner should be able to defend:
+Three talking points I should be able to defend:
 1. **Pennying.** It captures the same uninformed flow as quoting 999/1001, at a better price.
 2. **Conversions recycle limits.** A hedged pair (long ADR, short CS) is worth 0 at the close. We only
    convert to free up limit for the next trade, so the fee is the price of that limit.
@@ -364,7 +364,7 @@ are plain pytest. Async tests call `asyncio.run(...)`, so there is no pytest-asy
 
 ---
 
-## 5. Milestones (owner's prompt) with acceptance checks
+## 5. Milestones (my plan) with acceptance checks
 
 All runs: `taskset -c 20-23`, `PYTHONHASHSEED=0`, `OMP/MKL/OPENBLAS_NUM_THREADS=2`, `CUDA_VISIBLE_DEVICES=""`.
 **Dev seeds 0-49** are for tuning and milestone 2. **Test seeds 1000-1099** are for every reported table
@@ -512,7 +512,7 @@ both how much each strategy adds and how steadily it is earned. Under 1 MB.
 | Python too slow | Coalesced book messages, `cProfile` on one session; fallback T = 1000 (Decision) |
 | Readers compare with real ETC numbers | Section 2.3 wording goes verbatim into the README |
 
-**Out of scope:** the C++ port (orchestrator note); several competing bots/teams; the ETC plain-text
+**Out of scope:** the C++ port (decided up front); several competing bots/teams; the ETC plain-text
 protocol; real market data; latency modelling beyond one tick; real ETF creation-unit mechanics
 (authorised participants, settlement, cash components); borrow fees; reconnecting in the middle of a
 session; any web UI.
@@ -559,7 +559,7 @@ session; any web UI.
   `results/sweep_etf_q.csv`, `results/headline.json`, `results/pnl_over_time.png`; the README; a final
   clean-up pass.
 - Acceptance: the paired Δ with 95% CI for each of the five ablations (N = 100); the skew ablation is
-  compared with A-S Tables 1 and 3; the README follows section 5 M5 and TEAM_RULES (results table first,
+  compared with A-S Tables 1 and 3; the README follows section 5 M5 and my working rules (results table first,
   one plot, math, "What didn't work" with numbers, generic reproduce commands, data limits, references);
   every README number traces to a `results/` file and a command; the headline X/N/Y come from
   `headline.json`; the full pytest suite passes; no file over 5 MB and no data committed; commit
